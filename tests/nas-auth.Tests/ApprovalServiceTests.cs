@@ -209,4 +209,27 @@ public class ApprovalServiceTests : IDisposable
         Assert.Equal("secrets", Assert.Single(_userResources.ListByUser("admin")).aud);
         Assert.Empty(_userResources.ListByUser("member"));
     }
+
+    [Fact]
+    public void SuggestUserId_PrefersEmailPrefix_ThenReadableSubject_AndSkipsOpaqueOrTakenIds()
+    {
+        // Google 场景：纯数字 sub + 邮箱 → 取邮箱前缀
+        Assert.Equal("alice.smith", _service.SuggestUserId("108234823482348234", "alice.smith@example.com"));
+
+        // UAM / ticket 场景：无邮箱、可读 subject → 直接取 subject
+        Assert.Equal("snda-yunjinliang", _service.SuggestUserId("snda-yunjinliang", null));
+
+        // 含非法字符的邮箱前缀会清洗，UUID / 纯数字 subject 不作为建议值
+        Assert.Equal("alice-test", _service.SuggestUserId("12345678-1234-1234-1234-123456789abc", "alice+test@example.com"));
+        Assert.Null(_service.SuggestUserId("12345678-1234-1234-1234-123456789abc", null));
+        Assert.Null(_service.SuggestUserId("108234823482348234", null));
+
+        // 已被占用或已注销的 ID 不再预填
+        _users.Upsert("taken", "taken", "hash", isAdmin: false);
+        Assert.Null(_service.SuggestUserId("taken", "taken@example.com"));
+
+        _users.Upsert("retired", "retired", "hash", isAdmin: false);
+        _users.Delete("retired", retireId: true);
+        Assert.Null(_service.SuggestUserId("retired", "retired@example.com"));
+    }
 }

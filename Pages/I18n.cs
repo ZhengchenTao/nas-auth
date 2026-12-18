@@ -743,6 +743,16 @@ public static class I18n
         ["Nothing pending."] = "没有待批申请。",
         ["requested {0}"] = "申请于 {0}",
         ["Bind to existing user"] = "绑定到现有用户",
+        ["Approval action"] = "审批方式",
+        ["Create new user"] = "新建用户",
+        ["New user id"] = "新用户 ID",
+        ["Existing user"] = "现有用户",
+        ["e.g. alice or snda-alice"] = "例如 alice 或 snda-alice",
+        ["Letters, digits, . _ - (1-32 chars). New users sign in via external identity only, with no usable password."] =
+            "仅支持 1–32 位字母、数字、. _ -；新用户仅通过外部账号登录，无可用密码。",
+        ["Checked resources below are added on top of this user's existing grants."] =
+            "下方勾选的资源会追加到该用户现有的资源授权上。",
+        ["Initial resource access (optional)"] = "初始资源授权（可选）",
         ["— select —"] = "— 选择 —",
         ["… or create new user id"] = "…或新建用户 id",
         ["leave empty to bind existing"] = "留空表示绑定现有用户",
@@ -754,6 +764,10 @@ public static class I18n
         ["None."] = "无。",
         ["Requested"] = "申请时间",
         ["Select an existing user or enter a new user id"] = "请选择现有用户或填写新用户 id",
+        ["Enter a new user id"] = "请填写新用户 ID",
+        ["Select an existing user"] = "请选择现有用户",
+        ["Choose either an existing user or a new user id, not both"] = "请选择绑定现有用户或填写新用户 ID，不能同时填写两项",
+        ["Invalid approval mode"] = "无效的审批方式",
         ["Approved: {0} identity bound to {1}"] = "已批准：{0} 身份绑定到 {1}",
         ["Rejected; the record is kept so repeat attempts stay blocked"] =
             "已拒绝；记录保留，重复申请会继续被拦",

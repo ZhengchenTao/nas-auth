@@ -892,25 +892,44 @@ public static partial class DashboardTemplates
             var i = 0;
             foreach (var p in pending)
             {
-                var rejectId = $"reject-{i++}";
+                var idx = i++;
+                var rejectId = $"reject-{idx}";
+                var newUserId = $"approval-new-user-{idx}";
+                var existingUserId = $"approval-existing-user-{idx}";
                 sb.Append("<fieldset class='group-box'>");
                 sb.Append($"<legend>{ProviderBadge(p.Provider)} {Esc(p.Email ?? p.Subject)}</legend>");
                 sb.Append($"<p class='meta'>{Esc(p.DisplayName ?? "-")} · <span class='mono'>{Esc(p.Subject)}</span> · {T("requested {0}", Esc(p.CreatedAtDisplay))}</p>");
 
-                sb.Append("<form method='post' action='/admin/approvals/approve'>");
+                sb.Append("<form method='post' action='/admin/approvals/approve' data-approval-form>");
                 sb.Append(Hidden("provider", p.Provider)).Append(Hidden("subject", p.Subject));
-                sb.Append("<div class='form-grid narrow'>");
-                sb.Append($"<div class='field'><label>{T("Bind to existing user")}</label><select class='select' name='existing_user'><option value=''>{T("— select —")}</option>");
-                foreach (var u in users)
-                    sb.Append($"<option value='{Esc(u.UserId)}'>{Esc(u.Username)}</option>");
-                sb.Append("</select></div>");
-                sb.Append($"<div class='field'><label>{T("… or create new user id")}</label><input type='text' name='new_user' pattern='[a-zA-Z0-9._-]{{1,32}}' autocomplete='off' placeholder='{T("leave empty to bind existing")}'></div>");
+                sb.Append($"<div class='approval-modes' role='radiogroup' aria-label='{T("Approval action")}'>");
+                sb.Append($"<label class='approval-mode'><input type='radio' name='mode' value='create' checked><span>{T("Create new user")}</span></label>");
+                sb.Append($"<label class='approval-mode'><input type='radio' name='mode' value='bind'><span>{T("Bind to existing user")}</span></label>");
                 sb.Append("</div>");
 
-                sb.Append("<div style='margin:12px 0'>");
-                foreach (var r in resources)
-                    sb.Append($"<label class='check-line'><input class='input' type='checkbox' name='grant_aud' value='{Esc(r.Aud)}'>{Esc(r.DisplayName)} <span class='badge mono' data-variant='outline'>{Esc(r.Aud)}</span></label>");
-                sb.Append("</div>");
+                sb.Append("<div class='approval-panel' data-approval-panel='create'>");
+                sb.Append($"<div class='field'><label for='{newUserId}'>{T("New user id")}</label>");
+                sb.Append($"<input id='{newUserId}' type='text' name='new_user' value='{Esc(p.SuggestedUserId ?? "")}' pattern='[a-zA-Z0-9._-]{{1,32}}' autocomplete='off' required placeholder='{T("e.g. alice or snda-alice")}'>");
+                sb.Append($"<p class='hint'>{T("Letters, digits, . _ - (1-32 chars). New users sign in via external identity only, with no usable password.")}</p>");
+                sb.Append("</div></div>");
+
+                sb.Append("<div class='approval-panel' data-approval-panel='bind' hidden>");
+                sb.Append($"<div class='field'><label for='{existingUserId}'>{T("Existing user")}</label>");
+                sb.Append($"<select id='{existingUserId}' class='select' name='existing_user' disabled><option value=''>{T("— select —")}</option>");
+                foreach (var u in users)
+                    sb.Append($"<option value='{Esc(u.UserId)}'>{Esc(u.Username)}</option>");
+                sb.Append("</select>");
+                sb.Append($"<p class='hint'>{T("Checked resources below are added on top of this user's existing grants.")}</p>");
+                sb.Append("</div></div>");
+
+                if (resources.Count > 0)
+                {
+                    sb.Append("<div class='approval-resources'>");
+                    sb.Append($"<p class='approval-resources-label'>{T("Initial resource access (optional)")}</p>");
+                    foreach (var r in resources)
+                        sb.Append($"<label class='check-line'><input class='input' type='checkbox' name='grant_aud' value='{Esc(r.Aud)}'>{Esc(r.DisplayName)} <span class='badge mono' data-variant='outline'>{Esc(r.Aud)}</span></label>");
+                    sb.Append("</div>");
+                }
                 // 拒绝按钮借 form= 挂到下面独立的拒绝表单上，两个按钮能并排而表单不嵌套
                 sb.Append($"<div class='actions'><button class='btn' type='submit'>{T("Approve")}</button>");
                 sb.Append($"<button class='btn' data-variant='destructive' type='submit' form='{rejectId}'>{T("Reject")}</button></div>");
@@ -1180,7 +1199,8 @@ public record PendingApprovalView(
     string Subject,
     string? Email,
     string? DisplayName,
-    string CreatedAtDisplay
+    string CreatedAtDisplay,
+    string? SuggestedUserId = null
 );
 
 public record UserResourceEditView(

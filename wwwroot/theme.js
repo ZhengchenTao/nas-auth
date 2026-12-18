@@ -283,6 +283,31 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 (function () {
+  function syncApprovalForm(form) {
+    var selected = form.querySelector('input[name="mode"]:checked');
+    var mode = selected ? selected.value : 'create';
+    form.querySelectorAll('[data-approval-panel]').forEach(function (panel) {
+      var active = panel.getAttribute('data-approval-panel') === mode;
+      panel.hidden = !active;
+      panel.querySelectorAll('input, select').forEach(function (control) {
+        control.disabled = !active;
+        control.required = active;
+      });
+    });
+  }
+  function initApprovalForms() {
+    document.querySelectorAll('[data-approval-form]').forEach(syncApprovalForm);
+  }
+  document.addEventListener('change', function (event) {
+    var radio = event.target && event.target.closest ? event.target.closest('[data-approval-form] input[name="mode"]') : null;
+    if (!radio) return;
+    syncApprovalForm(radio.closest('[data-approval-form]'));
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApprovalForms);
+  else initApprovalForms();
+  window.addEventListener('pageshow', initApprovalForms);
+})();
+(function () {
   function credentialLink() {
     var form = document.getElementById('credential-link-form');
     if (!form) return;

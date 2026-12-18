@@ -469,10 +469,11 @@ public static class AdminEndpoints
 
         // ----- 待批申请 -----
         admin.MapGet("/approvals", (HttpContext ctx,
-            UserRepository users, ExternalIdentityRepository identities, ResourceCatalog catalog) =>
+            UserRepository users, ExternalIdentityRepository identities, ApprovalService approvals, ResourceCatalog catalog) =>
         {
-            PendingApprovalView ToView(NasAuth.Data.ExternalIdentityRow r) =>
-                new(r.provider, r.subject, r.email, r.display_name, TimeDisplay(r.created_at));
+            PendingApprovalView ToView(NasAuth.Data.ExternalIdentityRow r, bool suggestId) =>
+                new(r.provider, r.subject, r.email, r.display_name, TimeDisplay(r.created_at),
+                    suggestId ? approvals.SuggestUserId(r.subject, r.email) : null);
             // admin_only 资源不在审批页列出：审批建的是非管理员；绑到管理员头上时管理员本来就有这些授权
             var resources = catalog.All
                 .Where(r => !r.AdminOnly)
@@ -480,8 +481,8 @@ public static class AdminEndpoints
                 .ToList();
             return Render(ctx, users, identities, DashboardSpace.Admin, "approvals", "Approvals",
                 DashboardTemplates.ApprovalsSection(
-                    identities.ListPending().Select(ToView).ToList(),
-                    identities.ListRejected().Select(ToView).ToList(),
+                    identities.ListPending().Select(r => ToView(r, suggestId: true)).ToList(),
+                    identities.ListRejected().Select(r => ToView(r, suggestId: false)).ToList(),
                     UserViews(users, AdminId(ctx)), resources));
         });
 
@@ -491,25 +492,49 @@ public static class AdminEndpoints
             var form = await ctx.Request.ReadFormAsync();
             var provider = form["provider"].ToString();
             var subject = form["subject"].ToString();
-            var existingUser = form["existing_user"].ToString();
+            var mode = form["mode"].ToString().Trim();
+            var existingUser = form["existing_user"].ToString().Trim();
             var newUser = form["new_user"].ToString().Trim();
             var grantAuds = form["grant_aud"].Select(v => v?.ToString() ?? "").Where(v => v != "").ToList();
 
             string? error;
             string boundTo;
-            if (!string.IsNullOrEmpty(newUser))
+            if (mode == "create")
             {
+                if (string.IsNullOrEmpty(newUser))
+                    return RedirectTo("/admin/approvals", error: T("Enter a new user id"));
                 error = approvals.ApproveCreateUser(provider, subject, newUser, grantAuds);
                 boundTo = newUser;
             }
-            else if (!string.IsNullOrEmpty(existingUser))
+            else if (mode == "bind")
             {
+                if (string.IsNullOrEmpty(existingUser))
+                    return RedirectTo("/admin/approvals", error: T("Select an existing user"));
                 error = approvals.ApproveBindExisting(provider, subject, existingUser, grantAuds);
                 boundTo = existingUser;
             }
+            else if (string.IsNullOrEmpty(mode))
+            {
+                if (!string.IsNullOrEmpty(newUser) && !string.IsNullOrEmpty(existingUser))
+                    return RedirectTo("/admin/approvals", error: T("Choose either an existing user or a new user id, not both"));
+                if (!string.IsNullOrEmpty(newUser))
+                {
+                    error = approvals.ApproveCreateUser(provider, subject, newUser, grantAuds);
+                    boundTo = newUser;
+                }
+                else if (!string.IsNullOrEmpty(existingUser))
+                {
+                    error = approvals.ApproveBindExisting(provider, subject, existingUser, grantAuds);
+                    boundTo = existingUser;
+                }
+                else
+                {
+                    return RedirectTo("/admin/approvals", error: T("Select an existing user or enter a new user id"));
+                }
+            }
             else
             {
-                return RedirectTo("/admin/approvals", error: T("Select an existing user or enter a new user id"));
+                return RedirectTo("/admin/approvals", error: T("Invalid approval mode"));
             }
 
             if (error is not null)

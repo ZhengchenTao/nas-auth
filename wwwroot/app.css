@@ -199,6 +199,25 @@ img.sb-avatar { object-fit: cover; }
 .group-box > legend { padding: 0 6px; font-size: .875rem; font-weight: 500; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; max-width: 100%; }
 .subhead { font-size: .875rem; font-weight: 600; margin: 20px 0 8px; }
 .group-box .meta { color: var(--muted-foreground); font-size: .8125rem; margin: 4px 0 12px; }
+.approval-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.approval-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.approval-mode:has(input:checked) { background: var(--muted); border-color: var(--foreground); }
+.approval-mode input { margin: 0; accent-color: var(--primary); }
+.approval-panel { max-width: 420px; }
+.approval-panel[hidden] { display: none; }
+.approval-panel .hint { margin-top: 2px; font-size: .8125rem; }
+.approval-resources { margin: 14px 0 12px; }
+.approval-resources-label { margin: 0 0 6px; font-size: .8125rem; font-weight: 500; color: var(--muted-foreground); }
 .card.danger { border-color: color-mix(in oklab, var(--destructive) 45%, var(--border)); }
 .res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .res-grid > .group-box { margin: 0; }

@@ -13,6 +13,8 @@ public class ApprovalService
 {
     // 与 AccountEndpoints 的用户名约束同源：字母/数字/. _ -，1-32。
     private static readonly Regex UserIdPattern = new(@"^[a-zA-Z0-9._-]{1,32}$", RegexOptions.Compiled);
+    private static readonly Regex InvalidUserIdChars = new(@"[^a-zA-Z0-9._-]+", RegexOptions.Compiled);
+    private static readonly Regex DigitsOnly = new(@"^\d+$", RegexOptions.Compiled);
 
     private readonly ExternalIdentityRepository _identities;
     private readonly UserRepository _users;
@@ -26,6 +28,51 @@ public class ApprovalService
         _users = users;
         _userResources = userResources;
         _catalog = catalog;
+    }
+
+    /// <summary>
+    /// 为待批申请生成可用的新建 user_id 建议值：优先取邮箱前缀，其次取可读 subject（跳过纯数字与 UUID）；
+    /// 若候选已被占用或已注销则返回 null，交由管理员手填。
+    /// </summary>
+    public string? SuggestUserId(string? subject, string? email)
+    {
+        foreach (var raw in CandidateUserIds(subject, email))
+        {
+            var candidate = SanitizeUserId(raw);
+            if (candidate is null) continue;
+            if (_users.GetById(candidate) is null && _users.GetByUsername(candidate) is null && !_users.IsRetiredId(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> CandidateUserIds(string? subject, string? email)
+    {
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var trimmed = email.Trim();
+            var at = trimmed.IndexOf('@');
+            if (at > 0)
+                yield return trimmed[..at];
+        }
+        if (!string.IsNullOrWhiteSpace(subject))
+        {
+            var trimmed = subject.Trim();
+            if (!DigitsOnly.IsMatch(trimmed) && !Guid.TryParse(trimmed, out _))
+                yield return trimmed;
+        }
+    }
+
+    private static string? SanitizeUserId(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        var normalized = UserIdPattern.IsMatch(trimmed)
+            ? trimmed
+            : InvalidUserIdChars.Replace(trimmed, "-").Trim('.', '_', '-');
+        if (normalized.Length > 32)
+            normalized = normalized[..32].TrimEnd('.', '_', '-');
+        return UserIdPattern.IsMatch(normalized) ? normalized : null;
     }
 
     /// <summary>批准并绑定到现有用户。</summary>

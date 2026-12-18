@@ -151,4 +151,25 @@ public class TemplateContractTests
         var denied = HtmlTemplates.ForwardAuthDenied("Docs", "bob", "/logout");
         Assert.Contains("<section><div>Account <code>bob</code>", denied);
     }
+
+    [Fact]
+    public void ApprovalsSection_DefaultsToCreateMode_WithMutualExclusionContract()
+    {
+        var pending = new[]
+        {
+            new PendingApprovalView("uam", "snda-yunjinliang", null, "Yun", "2026-11-30 19:17", "snda-yunjinliang")
+        };
+        var users = new[] { new UserAdminView("admin", "admin", true, false, false, "2026-09-29 20:00") };
+        var resources = new[] { new UserResourceEditView("gitea", "Gitea", new[] { "read:gitea" }, Array.Empty<string>()) };
+
+        var html = DashboardTemplates.ApprovalsSection(pending, Array.Empty<PendingApprovalView>(), users, resources);
+
+        Assert.Contains("data-approval-form", html);
+        Assert.Contains("name='mode' value='create' checked", html);
+        Assert.Contains("name='mode' value='bind'", html);
+        Assert.Contains("data-approval-panel='create'", html);
+        Assert.Contains("name='new_user' value='snda-yunjinliang'", html);
+        Assert.Contains("data-approval-panel='bind' hidden", html);
+        Assert.Contains("name='existing_user' disabled", html);
+    }
 }
