@@ -738,6 +738,8 @@ public static class I18n
 
         // ---- 待批申请 ----
         ["Pending requests"] = "待批申请",
+        ["External sign-in attempts waiting for approval. Approve creates a new user (external sign-in only, no usable password) or binds the identity to an existing user. Checked applications are granted full access; fine-tune later under Users or User groups."] =
+            "等待批准的外部登录申请。批准可新建用户（仅外部登录，无可用密码）或绑定到现有用户。勾选的应用会授予完整准入，之后可在「用户管理」或「用户组」调整。",
         ["External sign-in attempts waiting for approval. Approve binds the identity to an existing user, or creates a new user (external sign-in only, no usable password). Checked resources are granted with their full scopes; fine-tune later under Users → Resources."] =
             "等待批准的外部登录申请。批准 = 绑定到现有用户，或新建用户（仅外部登录，无可用密码）。勾选的资源按全量 scope 授予，之后可在「用户管理 → 资源授权」细调。",
         ["Nothing pending."] = "没有待批申请。",
@@ -750,9 +752,9 @@ public static class I18n
         ["e.g. alice or snda-alice"] = "例如 alice 或 snda-alice",
         ["Letters, digits, . _ - (1-32 chars). New users sign in via external identity only, with no usable password."] =
             "仅支持 1–32 位字母、数字、. _ -；新用户仅通过外部账号登录，无可用密码。",
-        ["Checked resources below are added on top of this user's existing grants."] =
-            "下方勾选的资源会追加到该用户现有的资源授权上。",
-        ["Initial resource access (optional)"] = "初始资源授权（可选）",
+        ["Checked applications below are added on top of this user's existing grants."] =
+            "下方勾选的应用准入会追加到该用户现有的授权上。",
+        ["Initial application access (optional)"] = "初始应用准入（可选）",
         ["— select —"] = "— 选择 —",
         ["… or create new user id"] = "…或新建用户 id",
         ["leave empty to bind existing"] = "留空表示绑定现有用户",

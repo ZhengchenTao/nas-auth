@@ -66,12 +66,16 @@ public class ApprovalEndpointTests : IClassFixture<NasAuthAppFactory>
                 .InsertPending("uam", sub, null, "New Person");
 
         var (c, token) = await AdminOnApprovals();
+        GroupApplication firstApp;
+        using (var appScope = _app.Services.CreateScope())
+            firstApp = appScope.ServiceProvider.GetRequiredService<AccessGroupService>().Applications().First();
         var res = await PostApprove(c, token,
             ("provider", "uam"),
             ("subject", sub),
             ("mode", "create"),
             ("new_user", newId),
-            ("existing_user", NasAuthAppFactory.AdminUser));
+            ("existing_user", NasAuthAppFactory.AdminUser),
+            ("grant_app", firstApp.Key));
 
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         Assert.Contains("notice=", res.Headers.Location!.OriginalString);
@@ -80,6 +84,10 @@ public class ApprovalEndpointTests : IClassFixture<NasAuthAppFactory>
         Assert.Equal("active", id.status);
         Assert.Equal(newId, id.user_id);
         Assert.NotNull(verify.ServiceProvider.GetRequiredService<UserRepository>().GetById(newId));
+        var grantedAuds = verify.ServiceProvider.GetRequiredService<UserResourceRepository>()
+            .ListByUser(newId).Select(r => r.aud).ToHashSet(StringComparer.Ordinal);
+        foreach (var aud in firstApp.Grants.Keys)
+            Assert.Contains(aud, grantedAuds);
     }
 
     [Fact]

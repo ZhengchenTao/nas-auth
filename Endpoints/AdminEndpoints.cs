@@ -469,24 +469,19 @@ public static class AdminEndpoints
 
         // ----- 待批申请 -----
         admin.MapGet("/approvals", (HttpContext ctx,
-            UserRepository users, ExternalIdentityRepository identities, ApprovalService approvals, ResourceCatalog catalog) =>
+            UserRepository users, ExternalIdentityRepository identities, ApprovalService approvals, AccessGroupService groups) =>
         {
             PendingApprovalView ToView(NasAuth.Data.ExternalIdentityRow r, bool suggestId) =>
                 new(r.provider, r.subject, r.email, r.display_name, TimeDisplay(r.created_at),
                     suggestId ? approvals.SuggestUserId(r.subject, r.email) : null);
-            // admin_only 资源不在审批页列出：审批建的是非管理员；绑到管理员头上时管理员本来就有这些授权
-            var resources = catalog.All
-                .Where(r => !r.AdminOnly)
-                .Select(r => new UserResourceEditView(r.Aud, r.DisplayName, r.Scopes, Array.Empty<string>()))
-                .ToList();
             return Render(ctx, users, identities, DashboardSpace.Admin, "approvals", "Approvals",
                 DashboardTemplates.ApprovalsSection(
                     identities.ListPending().Select(r => ToView(r, suggestId: true)).ToList(),
                     identities.ListRejected().Select(r => ToView(r, suggestId: false)).ToList(),
-                    UserViews(users, AdminId(ctx)), resources));
+                    UserViews(users, AdminId(ctx)), groups.Applications()));
         });
 
-        admin.MapPost("/approvals/approve", async (HttpContext ctx, ApprovalService approvals, AuditLogger audit) =>
+        admin.MapPost("/approvals/approve", async (HttpContext ctx, ApprovalService approvals, AccessGroupService groups, AuditLogger audit) =>
         {
             var adminId = AdminId(ctx);
             var form = await ctx.Request.ReadFormAsync();
@@ -495,7 +490,13 @@ public static class AdminEndpoints
             var mode = form["mode"].ToString().Trim();
             var existingUser = form["existing_user"].ToString().Trim();
             var newUser = form["new_user"].ToString().Trim();
-            var grantAuds = form["grant_aud"].Select(v => v?.ToString() ?? "").Where(v => v != "").ToList();
+            var grantApps = form["grant_app"].Select(v => v?.ToString() ?? "").Where(v => v != "").ToHashSet(StringComparer.Ordinal);
+            var grantAuds = groups.Applications()
+                .Where(a => grantApps.Contains(a.Key))
+                .SelectMany(a => a.Grants.Keys)
+                .Concat(form["grant_aud"].Select(v => v?.ToString() ?? "").Where(v => v != ""))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
 
             string? error;
             string boundTo;

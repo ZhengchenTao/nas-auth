@@ -160,9 +160,13 @@ public class TemplateContractTests
             new PendingApprovalView("uam", "snda-yunjinliang", null, "Yun", "2026-11-30 19:17", "snda-yunjinliang")
         };
         var users = new[] { new UserAdminView("admin", "admin", true, false, false, "2026-09-29 20:00") };
-        var resources = new[] { new UserResourceEditView("gitea", "Gitea", new[] { "read:gitea" }, Array.Empty<string>()) };
+        var apps = new[]
+        {
+            new NasAuth.Services.GroupApplication("app:pilot", "Pilot",
+                new Dictionary<string, string> { ["pilot"] = "forward_auth", ["pilot-oidc"] = "openid email profile" })
+        };
 
-        var html = DashboardTemplates.ApprovalsSection(pending, Array.Empty<PendingApprovalView>(), users, resources);
+        var html = DashboardTemplates.ApprovalsSection(pending, Array.Empty<PendingApprovalView>(), users, apps);
 
         Assert.Contains("data-approval-form", html);
         Assert.Contains("name='mode' value='create' checked", html);
@@ -171,5 +175,7 @@ public class TemplateContractTests
         Assert.Contains("name='new_user' value='snda-yunjinliang'", html);
         Assert.Contains("data-approval-panel='bind' hidden", html);
         Assert.Contains("name='existing_user' disabled", html);
+        Assert.Contains("class='application-choice-grid'", html);
+        Assert.Contains("name='grant_app' value='app:pilot'", html);
     }
 }

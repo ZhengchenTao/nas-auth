@@ -882,7 +882,7 @@ public static partial class DashboardTemplates
     public static string ApprovalsSection(IReadOnlyList<PendingApprovalView> pending,
         IReadOnlyList<PendingApprovalView> rejected,
         IReadOnlyList<UserAdminView> users,
-        IReadOnlyList<UserResourceEditView> resources)
+        IReadOnlyList<NasAuth.Services.GroupApplication> applications)
     {
         var sb = new StringBuilder();
         if (pending.Count == 0)
@@ -919,16 +919,17 @@ public static partial class DashboardTemplates
                 foreach (var u in users)
                     sb.Append($"<option value='{Esc(u.UserId)}'>{Esc(u.Username)}</option>");
                 sb.Append("</select>");
-                sb.Append($"<p class='hint'>{T("Checked resources below are added on top of this user's existing grants.")}</p>");
+                sb.Append($"<p class='hint'>{T("Checked applications below are added on top of this user's existing grants.")}</p>");
                 sb.Append("</div></div>");
 
-                if (resources.Count > 0)
+                if (applications.Count > 0)
                 {
                     sb.Append("<div class='approval-resources'>");
-                    sb.Append($"<p class='approval-resources-label'>{T("Initial resource access (optional)")}</p>");
-                    foreach (var r in resources)
-                        sb.Append($"<label class='check-line'><input class='input' type='checkbox' name='grant_aud' value='{Esc(r.Aud)}'>{Esc(r.DisplayName)} <span class='badge mono' data-variant='outline'>{Esc(r.Aud)}</span></label>");
-                    sb.Append("</div>");
+                    sb.Append($"<p class='approval-resources-label'>{T("Initial application access (optional)")}</p>");
+                    sb.Append("<div class='application-choice-grid'>");
+                    foreach (var app in applications)
+                        sb.Append($"<label class='application-option'><input type='checkbox' name='grant_app' value='{Esc(app.Key)}'>{Esc(app.Name)}</label>");
+                    sb.Append("</div></div>");
                 }
                 // 拒绝按钮借 form= 挂到下面独立的拒绝表单上，两个按钮能并排而表单不嵌套
                 sb.Append($"<div class='actions'><button class='btn' type='submit'>{T("Approve")}</button>");
@@ -942,7 +943,7 @@ public static partial class DashboardTemplates
             }
         }
         var html = Card(T("Pending requests"),
-            T("External sign-in attempts waiting for approval. Approve binds the identity to an existing user, or creates a new user (external sign-in only, no usable password). Checked resources are granted with their full scopes; fine-tune later under Users → Resources."),
+            T("External sign-in attempts waiting for approval. Approve creates a new user (external sign-in only, no usable password) or binds the identity to an existing user. Checked applications are granted full access; fine-tune later under Users or User groups."),
             sb.ToString());
 
         var rj = new StringBuilder();
