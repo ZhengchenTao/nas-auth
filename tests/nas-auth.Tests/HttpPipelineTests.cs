@@ -989,6 +989,147 @@ public class HttpPipelineTests : IClassFixture<NasAuthAppFactory>
         Assert.Contains("\"picture\"", idPayload);
     }
 
+    [Fact]
+    public async Task Dcr_ExplicitNonOidcResource_StripsOidcScopes_AndIssuesTokenWithoutIdToken()
+    {
+        var verifier = "dcr-verifier-with-enough-entropy-for-pkce-s256-0001";
+        var challenge = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        const string redirectUri = "https://dcr-client.example.test/oauth/callback";
+        const string resource = "https://obsidian-mcp.example.com";
+
+        var reg = await _app.Client().PostAsJsonAsync("/register", new
+        {
+            client_name = "Test DCR Client",
+            redirect_uris = new[] { redirectUri },
+        });
+        Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+        using var regJson = JsonDocument.Parse(await reg.Content.ReadAsStringAsync());
+        var clientId = regJson.RootElement.GetProperty("client_id").GetString()!;
+
+        using (var scope = _app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<UserResourceRepository>()
+                .Upsert(NasAuthAppFactory.AdminUser, "obsidian", "read:obsidian write:obsidian");
+        }
+
+        // 1. DCR + explicit non-OIDC resource + openid email read:obsidian -> strips OIDC scopes
+        var getUrl = "/authorize?response_type=code"
+            + $"&client_id={Uri.EscapeDataString(clientId)}"
+            + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
+            + $"&resource={Uri.EscapeDataString(resource)}"
+            + "&scope=openid%20email%20read%3Aobsidian"
+            + $"&state=st-dcr-1&code_challenge={Uri.EscapeDataString(challenge)}&code_challenge_method=S256";
+        var getResp = await _app.Client().GetAsync(getUrl);
+        Assert.Equal(HttpStatusCode.OK, getResp.StatusCode);
+        var html = await getResp.Content.ReadAsStringAsync();
+        Assert.Contains("<input type='hidden' name='scope' value='read:obsidian'>", html);
+        Assert.DoesNotContain("<code>openid</code>", html);
+        Assert.DoesNotContain("<code>email</code>", html);
+
+        var c = _app.Client();
+        Assert.Equal(HttpStatusCode.Redirect, (await Login(c, "/account")).StatusCode);
+        var auth = await c.SendAsync(Post("/authorize", Form(
+            ("response_type", "code"), ("client_id", clientId), ("redirect_uri", redirectUri),
+            ("resource", resource), ("scope", "openid email read:obsidian"),
+            ("state", "st-dcr-1"), ("code_challenge", challenge), ("code_challenge_method", "S256"),
+            ("use_session", "1")), secFetchSite: "same-origin"));
+        Assert.Equal(HttpStatusCode.Redirect, auth.StatusCode);
+        var code = System.Web.HttpUtility.ParseQueryString(auth.Headers.Location!.Query)["code"]!;
+
+        var tok = await _app.Client().PostAsync("/token", Form(
+            ("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirectUri),
+            ("client_id", clientId), ("code_verifier", verifier)));
+        var tokBody = await tok.Content.ReadAsStringAsync();
+        Assert.True(tok.StatusCode == HttpStatusCode.OK, tokBody);
+        using var tokJson = JsonDocument.Parse(tokBody);
+        Assert.Equal("read:obsidian", tokJson.RootElement.GetProperty("scope").GetString());
+        Assert.False(tokJson.RootElement.TryGetProperty("id_token", out _));
+        var payload = Base64UrlDecode(tokJson.RootElement.GetProperty("access_token").GetString()!.Split('.')[1]);
+        Assert.DoesNotContain("openid", payload);
+        Assert.DoesNotContain("email", payload);
+    }
+
+    [Fact]
+    public async Task Dcr_ExplicitNonOidcResource_OnlyOidcScopes_FallsBackToResourceScopes()
+    {
+        const string redirectUri = "https://dcr-only-oidc.example.test/oauth/callback";
+        var reg = await _app.Client().PostAsJsonAsync("/register", new
+        {
+            client_name = "Test DCR Only OIDC",
+            redirect_uris = new[] { redirectUri },
+        });
+        Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+        using var regJson = JsonDocument.Parse(await reg.Content.ReadAsStringAsync());
+        var clientId = regJson.RootElement.GetProperty("client_id").GetString()!;
+
+        var getUrl = "/authorize?response_type=code"
+            + $"&client_id={Uri.EscapeDataString(clientId)}"
+            + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
+            + $"&resource={Uri.EscapeDataString("https://obsidian-mcp.example.com")}"
+            + "&scope=openid%20email"
+            + "&state=st-dcr-2&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+        var resp = await _app.Client().GetAsync(getUrl);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var html = await resp.Content.ReadAsStringAsync();
+        Assert.Contains("<input type='hidden' name='scope' value='read:obsidian write:obsidian'>", html);
+        Assert.Contains("read:obsidian", html);
+        Assert.Contains("write:obsidian", html);
+        Assert.DoesNotContain("<code>openid</code>", html);
+        Assert.DoesNotContain("<code>email</code>", html);
+    }
+
+    [Fact]
+    public async Task Dcr_ExplicitNonOidcResource_CrossResourceScope_StillInvalidScope()
+    {
+        const string redirectUri = "https://dcr-cross.example.test/oauth/callback";
+        var reg = await _app.Client().PostAsJsonAsync("/register", new
+        {
+            client_name = "Test DCR Cross Scope",
+            redirect_uris = new[] { redirectUri },
+        });
+        Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+        using var regJson = JsonDocument.Parse(await reg.Content.ReadAsStringAsync());
+        var clientId = regJson.RootElement.GetProperty("client_id").GetString()!;
+
+        var getUrl = "/authorize?response_type=code"
+            + $"&client_id={Uri.EscapeDataString(clientId)}"
+            + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
+            + $"&resource={Uri.EscapeDataString("https://obsidian-mcp.example.com")}"
+            + "&scope=openid%20read%3Agitea"
+            + "&state=st-dcr-3&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+        var resp = await _app.Client().GetAsync(getUrl);
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Contains("invalid_scope", await resp.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task PresetClient_ExplicitNonOidcResource_WithOpenId_StillInvalidScope()
+    {
+        const string clientId = "preset-non-oidc-test";
+        const string redirectUri = "https://preset.example.test/callback";
+        using (var scope = _app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ClientRepository>().Insert(
+                clientId: clientId,
+                clientSecretHash: null,
+                clientName: "Preset Non-OIDC",
+                redirectUris: new[] { redirectUri },
+                tokenEndpointAuthMethod: "none",
+                autoRegistered: false);
+        }
+
+        var getUrl = "/authorize?response_type=code"
+            + $"&client_id={Uri.EscapeDataString(clientId)}"
+            + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
+            + $"&resource={Uri.EscapeDataString("https://obsidian-mcp.example.com")}"
+            + "&scope=openid%20read%3Aobsidian"
+            + "&state=st-preset-1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+        var resp = await _app.Client().GetAsync(getUrl);
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Contains("invalid_scope", await resp.Content.ReadAsStringAsync());
+    }
+
     private static string Base64UrlDecode(string s)
     {
         s = s.Replace('-', '+').Replace('_', '/');

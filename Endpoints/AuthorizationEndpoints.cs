@@ -382,6 +382,14 @@ public static class AuthorizationEndpoints
             // forward-auth 站点（§二十二）不在这张白名单里：FindByUrl 不返回它们
             if (resource is null) return $"resource not in allowlist: {resourceUrl}";
             resources.Add(resource);
+
+            // DCR 客户端请求显式非 OIDC 资源时（如重连或未关闭 OIDC），仍可能附带 openid/email/profile。
+            // 与多资源反推路径一致，剔除不属于该资源的标准 OIDC scope（RFC 6749 §3.3 降级）；
+            // 非 OIDC 的未知或跨资源 scope 仍由外层 scopeUnion 校验以 invalid_scope 拒绝。
+            if (client.auto_registered != 0 && !resource.Scopes.Contains("openid", StringComparer.Ordinal))
+            {
+                requestedScopes = requestedScopes.Where(s => !OidcScopes.Contains(s)).ToArray();
+            }
         }
 
         return null;
